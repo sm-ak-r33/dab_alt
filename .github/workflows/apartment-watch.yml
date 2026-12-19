@@ -1,0 +1,58 @@
+name: Apartment Alerts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apartment-alerts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Restore previously seen listings
+        uses: actions/cache/restore@v6
+        with:
+          path: .state
+          key: dab-alert-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            dab-alert-state-
+
+      - name: Check apartments and send alerts
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          MIN_POSTCODE: "1000"
+          MAX_POSTCODE: "2999"
+          FORGET_AFTER_MISSING_RUNS: "3"
+        run: npm run check
+
+      - name: Save previously seen listings
+        uses: actions/cache/save@v6
+        with:
+          path: .state
+          key: dab-alert-state-${{ github.run_id }}-${{ github.run_attempt }}
